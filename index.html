@@ -45,13 +45,17 @@ body { background: #f4ead5; color: #1c2947; overflow: hidden; touch-action: none
 #clipBadge { top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex;
 	gap: 10px; align-items: center; white-space: nowrap; background: #f7c03b; border: 3px solid #1c2947; padding: 4px 4px 4px 12px; }
 #clipBadge button { min-height: 36px; font-size: 14px; }
-#clipCard { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+#clipCard, #dareCard { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
 	padding: 14px; box-sizing: border-box; background: rgba(28, 41, 71, 0.94); color: #f4ead5; }
 #clipCard video { max-width: 100%; min-height: 0; flex: 0 1 auto; border: 4px solid #f4ead5; background: #000; }
-#clipCard p { margin: 0; text-align: center; max-width: 30em; }
-#clipCard div { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
-#clipCard .main { background: #f7c03b; }
+#clipCard p, #dareCard p { margin: 0; text-align: center; max-width: 30em; }
+#clipCard div, #dareCard div { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+#clipCard .main, #dareCard .main { background: #f7c03b; }
 .clip[hidden], .clip [hidden] { display: none !important; }
+/* A dare to send: the line, its link, and buttons that are real so the browser allows them. */
+#dareCard input { width: min(100%, 34em); box-sizing: border-box; min-height: 46px; padding: 0 10px; border: 3px solid #1c2947;
+	background: #fff; color: #1c2947; font: 500 16px system-ui, -apple-system, 'Segoe UI', sans-serif;
+	-webkit-user-select: text; user-select: text; touch-action: manipulation; }
 </style>
 <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
@@ -307,6 +311,111 @@ window.roofhopClip = (function () {
 	return api;
 }());
 </script>
+<div id="dareCard" class="clip" role="dialog" aria-label="Send a dare" hidden>
+	<p id="dareLine"></p>
+	<input id="dareUrl" type="text" readonly aria-label="Dare link">
+	<p id="dareNote" role="status"></p>
+	<div>
+		<button id="dareCopy" class="main" type="button">COPY</button>
+		<button id="dareShare" type="button">SHARE</button>
+		<button id="dareClose" type="button">DONE</button>
+	</div>
+</div>
+<script>
+// What the game asks of the page it is in (game/web_page.gd). It may sit inside the
+// landing page on the same site; it talks to no other.
+window.roofhopPage = (function () {
+	const byId = (id) => document.getElementById(id);
+	let shared = null;  // {text, url} on the card
+
+	// The landing page around the game, or null: never a page from somewhere else.
+	function landing() {
+		try {
+			if (window.parent !== window && window.parent.location.origin === window.location.origin) {
+				return window.parent;
+			}
+		} catch (err) { /* another site's page */ }
+		return null;
+	}
+
+	function post(data) {
+		const to = landing();
+		if (to) {
+			to.postMessage(Object.assign({ roofhop: 1 }, data), window.location.origin);
+		}
+	}
+
+	function close() {
+		byId('dareCard').hidden = true;
+		byId('canvas').focus();
+	}
+
+	byId('dareClose').addEventListener('click', close);
+	byId('dareCard').addEventListener('keydown', (event) => { if (event.key === 'Escape') { close(); } });
+	byId('dareCopy').addEventListener('click', function () {
+		const done = () => { byId('dareNote').textContent = 'Copied. Paste it to a friend.'; };
+		const byHand = function () {
+			byId('dareUrl').focus();
+			byId('dareUrl').setSelectionRange(0, shared.url.length);
+			byId('dareNote').textContent = 'Copying was blocked. The link is selected: copy it from the box.';
+		};
+		if (navigator.clipboard && navigator.clipboard.writeText) {
+			navigator.clipboard.writeText(shared.text + ' ' + shared.url).then(done, byHand);
+		} else {
+			byHand();
+		}
+	});
+	byId('dareShare').addEventListener('click', function () {
+		navigator.share(shared).catch(function (err) {
+			if (err.name !== 'AbortError') {
+				byId('dareNote').textContent = 'Sharing did not work. Use COPY instead.';
+			}
+		});
+	});
+
+	return {
+		fragment: () => window.location.hash,
+		// Where a friend should go: the page in the address bar.
+		address: function () {
+			const at = (landing() || window).location;
+			return /^https?:$/.test(at.protocol) ? at.origin + at.pathname : '';
+		},
+		post: (json) => post(JSON.parse(json)),
+		offer: function (text, url) {
+			shared = { text: text, url: url };
+			byId('dareLine').textContent = text;
+			byId('dareUrl').value = url;
+			byId('dareNote').textContent = '';
+			byId('dareShare').hidden = !navigator.share;
+			byId('dareCard').hidden = false;
+			byId('dareCopy').focus();
+		},
+		listen: function (callback) {
+			window.addEventListener('message', function (event) {
+				const from = landing();
+				const data = event.data;
+				if (!from || event.source !== from || event.origin !== window.location.origin
+						|| !data || data.roofhop !== 1 || typeof data.cmd !== 'string') {
+					return;
+				}
+				if (data.cmd === 'focus') {
+					byId('canvas').focus();
+				} else {
+					callback(data.cmd.slice(0, 16));
+				}
+			});
+		},
+		// The player tapped start: inside the landing page a phone then fills the screen.
+		begin: () => post({ ev: 'begin' }),
+	};
+}());
+// A dare link put into a tab that is already playing starts the game over with it.
+window.addEventListener('hashchange', function () {
+	if (window.location.hash.toLowerCase().startsWith('#beat-')) {
+		window.location.reload();
+	}
+});
+</script>
 <script>
 // A 3x phone screen is more than twice the drawing of a 2x one for little to see.
 (function () {
@@ -319,7 +428,7 @@ window.roofhopClip = (function () {
 </script>
 <script src="index.js"></script>
 <script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":1041228,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":1049480,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 
 (function () {
@@ -328,6 +437,9 @@ const GODOT_THREADS_ENABLED = false;
 	const road = byId('road');
 
 	function show(share) {
+		if (!status.isConnected) {
+			return;  // the engine reports once more after the game has started
+		}
 		const percent = Math.round(Math.min(1, share) * 100);
 		byId('paved').style.width = percent + '%';
 		byId('car').style.left = percent + '%';
@@ -362,6 +474,7 @@ const GODOT_THREADS_ENABLED = false;
 	function start() {
 		status.removeEventListener('click', start);
 		byId('start').textContent = 'STARTING';
+		window.roofhopPage.begin();
 		// Inside the tap, so the browser lets the game play sound.
 		engine.start({ args: ['--main-pack', pack].concat(GODOT_CONFIG.args || []) }).then(function () {
 			status.remove();
