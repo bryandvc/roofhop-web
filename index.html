@@ -33,6 +33,21 @@ body { background: #f4ead5; color: #1c2947; overflow: hidden; touch-action: none
 #status.ready #road, #status.ready #line { display: none; }
 #status.ready #start { display: block; }
 #status.ready { cursor: pointer; }
+/* The saved video (P2-27): a badge while it records, then a card to share or keep it. */
+.clip { position: fixed; z-index: 10; font-weight: 700; user-select: none; -webkit-user-select: none; }
+.clip button, .clip a { font: 800 17px system-ui, -apple-system, 'Segoe UI', sans-serif; color: #1c2947;
+	background: #f4ead5; border: 3px solid #1c2947; padding: 0 18px; min-height: 46px; display: inline-flex;
+	align-items: center; justify-content: center; text-decoration: none; cursor: pointer; touch-action: manipulation; }
+#clipBadge { top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex;
+	gap: 10px; align-items: center; white-space: nowrap; background: #f7c03b; border: 3px solid #1c2947; padding: 4px 4px 4px 12px; }
+#clipBadge button { min-height: 36px; font-size: 14px; }
+#clipCard { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+	padding: 14px; box-sizing: border-box; background: rgba(28, 41, 71, 0.94); color: #f4ead5; }
+#clipCard video { max-width: 100%; min-height: 0; flex: 0 1 auto; border: 4px solid #f4ead5; background: #000; }
+#clipCard p { margin: 0; text-align: center; max-width: 30em; }
+#clipCard div { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+#clipCard .main { background: #f7c03b; }
+.clip[hidden], .clip [hidden] { display: none !important; }
 </style>
 <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
@@ -54,9 +69,232 @@ body { background: #f4ead5; color: #1c2947; overflow: hidden; touch-action: none
 	<button id="start" type="button">TAP TO START</button>
 	<div id="notice"></div>
 </div>
+<div id="clipBadge" class="clip" hidden>SAVING VIDEO<button id="clipCancel" type="button">CANCEL</button></div>
+<div id="clipCard" class="clip" role="dialog" aria-label="Your video" hidden>
+	<video id="clipView" controls loop playsinline autoplay muted></video>
+	<p id="clipLine"></p>
+	<div>
+		<button id="clipShare" class="main" type="button">SHARE</button>
+		<a id="clipSave" download>SAVE FILE</a>
+		<button id="clipClose" type="button">DONE</button>
+	</div>
+</div>
+<script>
+// Saving the Stomp Cam as a video (game/clip_video.gd drives this). The file is made
+// in the page and only leaves it by the share sheet or a download: nothing is uploaded.
+window.roofhopClip = (function () {
+	const byId = (id) => document.getElementById(id);
+	const RATE = 30;
+	// MP4 where the browser can, as phones and chat apps play it; WebM otherwise.
+	const TYPES = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/webm;codecs=vp9,opus',
+		'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
+	let state = 'idle';
+	let recorder = null;
+	let picture = null;  // the 2D canvas that is recorded
+	let tap = null;  // the sound, as a stream
+	let file = null;
+	let url = '';
+
+	// The engine keeps its audio graph to itself, so note what plays to the speakers.
+	const speakers = new Set();
+	const connect = window.AudioNode && AudioNode.prototype.connect;
+	if (connect) {
+		AudioNode.prototype.connect = function (to) {
+			const out = connect.apply(this, arguments);
+			if (this.context && to === this.context.destination) {
+				speakers.add(this);
+				if (tap && tap.context === this.context) {
+					connect.call(this, tap);
+				}
+			}
+			return out;
+		};
+	}
+
+	function soundTracks() {
+		const first = speakers.values().next().value;
+		if (!first || !first.context.createMediaStreamDestination) {
+			return [];
+		}
+		tap = first.context.createMediaStreamDestination();
+		speakers.forEach(function (node) {
+			if (node.context === tap.context) {
+				connect.call(node, tap);
+			}
+		});
+		return tap.stream.getAudioTracks();
+	}
+
+	function release() {
+		if (tap) {
+			speakers.forEach(function (node) {
+				try { node.disconnect(tap); } catch (err) { /* already apart */ }
+			});
+			tap = null;
+		}
+		if (picture) {
+			picture.remove();
+			picture = null;
+		}
+		recorder = null;
+		byId('clipBadge').hidden = true;
+	}
+
+	function card(line) {
+		byId('clipLine').textContent = line;
+		byId('clipView').hidden = !file;
+		byId('clipSave').hidden = !file;
+		byId('clipShare').hidden = !(file && navigator.canShare && navigator.canShare({ files: [file] }));
+		byId('clipCard').hidden = false;
+	}
+
+	function forget() {
+		file = null;
+		byId('clipView').removeAttribute('src');
+		if (url) {
+			URL.revokeObjectURL(url);
+			url = '';
+		}
+	}
+
+	function close() {
+		byId('clipCard').hidden = true;
+		forget();
+		byId('canvas').focus();
+	}
+
+	function stop(next) {
+		state = next;
+		if (recorder && recorder.state !== 'inactive') {
+			recorder.stop();
+		} else {
+			release();
+		}
+	}
+
+	function fail(err) {
+		console.error(err);
+		stop('failed');
+		release();
+		card('This browser could not record the video.');
+	}
+
+	function offer(chunks, type, name) {
+		const kind = type.indexOf('mp4') >= 0 ? 'mp4' : 'webm';
+		const made = new Blob(chunks, { type: 'video/' + kind });
+		if (!made.size) {
+			fail(new Error('empty recording'));
+			return;
+		}
+		forget();
+		file = new File([made], name + '.' + kind, { type: made.type });
+		url = URL.createObjectURL(file);
+		byId('clipView').src = url;
+		byId('clipSave').href = url;
+		byId('clipSave').download = file.name;
+		state = 'ready';
+		card('Your video is ready.');
+	}
+
+	const api = {
+		// False, after saying so, where the browser cannot record.
+		check: function () {
+			if (window.MediaRecorder && HTMLCanvasElement.prototype.captureStream) {
+				return true;
+			}
+			forget();
+			card('This browser cannot record video. Try an up to date Safari, Chrome or Firefox.');
+			return false;
+		},
+		start: function (width, height) {
+			try {
+				close();
+				picture = document.createElement('canvas');
+				picture.width = width;
+				picture.height = height;
+				// Some browsers only take frames from a canvas in the page; the game covers it.
+				picture.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;z-index:-1';
+				document.body.appendChild(picture);
+				api.frame();
+				const stream = picture.captureStream(RATE);
+				soundTracks().forEach((track) => stream.addTrack(track));
+				const type = TYPES.find((t) => MediaRecorder.isTypeSupported(t)) || '';
+				const chunks = [];
+				recorder = new MediaRecorder(stream, Object.assign(
+					{ videoBitsPerSecond: 8000000, audioBitsPerSecond: 128000 }, type ? { mimeType: type } : {}));
+				const own = recorder;
+				own.ondataavailable = (event) => { if (event.data.size) { chunks.push(event.data); } };
+				own.onerror = (event) => fail(event.error || event);
+				own.onstop = function () {
+					const name = own.clipName;
+					const made = own.mimeType || type;
+					release();
+					stream.getTracks().forEach((track) => track.stop());
+					if (state === 'saving') {
+						offer(chunks, made, name);
+					}
+				};
+				own.start(1000);
+				state = 'recording';
+				byId('clipBadge').hidden = false;
+				return true;
+			} catch (err) {
+				fail(err);
+				return false;
+			}
+		},
+		// Called just after the game has drawn: copies its picture, without the bars beside it.
+		frame: function () {
+			if (!picture) {
+				return;
+			}
+			const game = byId('canvas');
+			const scale = Math.min(game.width / picture.width, game.height / picture.height);
+			const w = picture.width * scale;
+			const h = picture.height * scale;
+			picture.getContext('2d').drawImage(game, (game.width - w) / 2 + 1, (game.height - h) / 2 + 1,
+				w - 2, h - 2, 0, 0, picture.width, picture.height);
+		},
+		finish: function (name) {
+			if (state === 'recording') {
+				recorder.clipName = name;
+				stop('saving');
+			}
+		},
+		abort: function () {
+			if (state === 'recording') {
+				stop('cancelled');
+			}
+		},
+		state: () => state,
+		// The finished file, or null: for the test run.
+		file: () => file,
+	};
+
+	byId('clipCancel').addEventListener('click', function () {
+		api.abort();
+		byId('canvas').focus();
+	});
+	byId('clipClose').addEventListener('click', close);
+	byId('clipShare').addEventListener('click', function () {
+		navigator.share({ files: [file] }).catch(function (err) {
+			if (err.name !== 'AbortError') {
+				byId('clipLine').textContent = 'Sharing did not work. Use SAVE FILE instead.';
+			}
+		});
+	});
+	// A page out of sight stops drawing, which would spoil the file.
+	document.addEventListener('visibilitychange', function () {
+		if (document.hidden) {
+			api.abort();
+		}
+	});
+	return api;
+}());
+</script>
 <script src="index.js"></script>
 <script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":1002972,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":1008696,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 
 (function () {
