@@ -2,11 +2,15 @@
 <html lang="en">
 <head><meta name="robots" content="noindex">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
 <meta name="theme-color" content="#f4ead5">
 <title>Roofhop</title>
 <style>
 html, body, #canvas { margin: 0; padding: 0; border: 0; }
+/* No pull to refresh, rubber banding, text selection or long-press menu over the game. */
+html { background: #f4ead5; overflow: hidden; overscroll-behavior: none; }
+body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+	-webkit-tap-highlight-color: transparent; }
 body { background: #f4ead5; color: #1c2947; overflow: hidden; touch-action: none;
 	font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
 #canvas { display: block; }
@@ -94,6 +98,17 @@ window.roofhopClip = (function () {
 	let tap = null;  // the sound, as a stream
 	let file = null;
 	let url = '';
+
+	// A call or another app can leave the sound stopped; the next touch restarts it.
+	function wake() {
+		speakers.forEach(function (node) {
+			const context = node.context;
+			if (context.state !== 'running' && context.state !== 'closed') {
+				context.resume().catch(function () {});
+			}
+		});
+	}
+	['touchend', 'pointerup', 'keydown'].forEach((type) => document.addEventListener(type, wake, true));
 
 	// The engine keeps its audio graph to itself, so note what plays to the speakers.
 	const speakers = new Set();
@@ -292,9 +307,19 @@ window.roofhopClip = (function () {
 	return api;
 }());
 </script>
+<script>
+// A 3x phone screen is more than twice the drawing of a 2x one for little to see.
+(function () {
+	if (window.devicePixelRatio > 2 && window.matchMedia('(pointer: coarse)').matches) {
+		Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => 2 });
+	}
+}());
+// Pinching and long presses belong to the game, not to the browser.
+['gesturestart', 'contextmenu'].forEach((type) => document.addEventListener(type, (event) => event.preventDefault()));
+</script>
 <script src="index.js"></script>
 <script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":1037500,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":1041228,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 
 (function () {
