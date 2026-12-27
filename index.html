@@ -453,10 +453,28 @@ window.addEventListener('hashchange', function () {
 }());
 // Pinching and long presses belong to the game, not to the browser.
 ['gesturestart', 'contextmenu'].forEach((type) => document.addEventListener(type, (event) => event.preventDefault()));
+// The Low tier's 30 fps (D261), 0 for no cap. Godot's own cap compares the clock when a
+// frame's callback starts with a fixed 1/30 s grid, so a late callback drops or adds a
+// frame. This goes by the frame's own time, which keeps the screen's beat.
+window.roofhopFps = 0;
+(function () {
+	const next = window.requestAnimationFrame.bind(window);
+	let shown = 0;
+	window.requestAnimationFrame = (callback) => next(function gate(time) {
+		// The 4 ms of grace is for a beat that is not quite 60 Hz. Callbacks of one frame share
+		// its time, so all of them go.
+		if (window.roofhopFps && time !== shown && time - shown < 1000 / window.roofhopFps - 4) {
+			next(gate);
+			return;
+		}
+		shown = time;
+		callback(time);
+	});
+}());
 </script>
-<script src="index.js?v=3e6ff6c"></script>
+<script src="index.js?v=10b82c8"></script>
 <script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":10386612,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":10386836,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 
 (function () {
@@ -464,7 +482,7 @@ const GODOT_THREADS_ENABLED = false;
 	const status = byId('status');
 	const road = byId('road');
 	// The commit, written here by tools/export_web.sh.
-	const BUILD = '3e6ff6c';
+	const BUILD = '10b82c8';
 	// Longest wait for the game to say it has drawn before the page lifts anyway.
 	const PATIENCE = 20000;
 	// How much of the road the download is; building the game is the rest.
