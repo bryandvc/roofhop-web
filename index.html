@@ -18,25 +18,26 @@ body { background: #f4ead5; color: #1c2947; overflow: hidden; touch-action: none
 #status { position: fixed; inset: 0; background: #f4ead5; display: flex; flex-direction: column;
 	justify-content: center; align-items: center; gap: 3vh; user-select: none; -webkit-user-select: none; }
 #logo { width: min(92vw, 620px); max-height: 56vh; object-fit: contain; }
-/* The progress bar is a road that fills up behind a little car. */
+/* The progress bar is a road that fills up behind a little car. Both move by transform, which
+   the browser keeps animating while the engine is busy building the game. */
 #road { position: relative; width: min(78vw, 460px); height: 28px; background: #e2d8c2;
 	border: 4px solid #1c2947; }
-#paved { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #1c2947; overflow: hidden; }
+#paved { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: #1c2947; overflow: hidden;
+	transform-origin: left; transform: scaleX(0); }
 #paved::after { content: ''; position: absolute; left: 6px; top: 50%; margin-top: -2px; height: 4px;
-	width: min(78vw, 460px); background: repeating-linear-gradient(90deg, #f4ead5 0 16px, transparent 16px 32px); }
-#car { position: absolute; left: 0; bottom: 24px; width: 46px; margin-left: -40px; }
+	width: 100%; background: repeating-linear-gradient(90deg, #f4ead5 0 16px, transparent 16px 32px); }
+#rider { position: absolute; left: 0; right: 0; bottom: 24px; transform: translateX(0); }
+#car { display: block; width: 46px; margin-left: -40px; }
 #road.waiting #car { animation: hop 0.7s cubic-bezier(.3, .6, .6, 1) infinite alternate; }
 @keyframes hop { to { transform: translateY(-14px) rotate(-6deg); } }
 #line { font-size: 15px; font-weight: 700; letter-spacing: 0.12em; min-height: 1.4em; }
-#start { display: none; font: 800 26px system-ui, -apple-system, 'Segoe UI', sans-serif; letter-spacing: 0.06em;
-	color: #1c2947; background: #f7c03b; border: 4px solid #1c2947; box-shadow: 6px 6px 0 #ef6450;
-	padding: 14px 38px; min-height: 60px; cursor: pointer; }
-#start:active { transform: translate(3px, 3px); box-shadow: 3px 3px 0 #ef6450; }
+/* The menu is up: seen at once, but a stray press from the wait still lands here for a moment. */
+#status.lifted { opacity: 0; }
 #notice { display: none; max-width: 80vw; text-align: center; background: #ef6450; border: 4px solid #1c2947;
 	padding: 14px 18px; font-weight: 700; white-space: pre-line; }
-#status.ready #road, #status.ready #line { display: none; }
-#status.ready #start { display: block; }
-#status.ready { cursor: pointer; }
+/* Which build this is, to say which one was seen. */
+#build { position: absolute; right: 8px; bottom: max(6px, env(safe-area-inset-bottom)); margin: 0;
+	font-size: 11px; font-weight: 700; letter-spacing: 0.08em; opacity: 0.6; }
 /* The saved video (P2-27): a badge while it records, then a card to share or keep it. */
 .clip { position: fixed; z-index: 10; font-weight: 700; user-select: none; -webkit-user-select: none; }
 .clip button, .clip a { font: 800 17px system-ui, -apple-system, 'Segoe UI', sans-serif; color: #1c2947;
@@ -68,14 +69,14 @@ body { background: #f4ead5; color: #1c2947; overflow: hidden; touch-action: none
 	<img id="logo" src="index.png" alt="Roofhop">
 	<div id="road" class="waiting">
 		<div id="paved"></div>
-		<svg id="car" viewBox="-112 -58 224 118" aria-hidden="true">
+		<div id="rider"><svg id="car" viewBox="-112 -58 224 118" aria-hidden="true">
 			<path d="M-104 30 L-108-10 L-60-18 L-28-52 L38-52 L66-16 L108-6 L108 30 Z" fill="#ef6450" stroke="#1c2947" stroke-width="10"/>
 			<circle cx="-62" cy="32" r="27" fill="#1c2947"/><circle cx="64" cy="32" r="27" fill="#1c2947"/>
-		</svg>
+		</svg></div>
 	</div>
 	<div id="line">LOADING</div>
-	<button id="start" type="button">TAP TO START</button>
 	<div id="notice"></div>
+	<p id="build"></p>
 </div>
 <div id="clipBadge" class="clip" hidden>SAVING VIDEO<button id="clipCancel" type="button">CANCEL</button></div>
 <div id="clipCard" class="clip" role="dialog" aria-label="Your video" hidden>
@@ -308,6 +309,7 @@ window.roofhopClip = (function () {
 			api.abort();
 		}
 	});
+	api.wake = wake;
 	return api;
 }());
 </script>
@@ -327,6 +329,16 @@ window.roofhopClip = (function () {
 window.roofhopPage = (function () {
 	const byId = (id) => document.getElementById(id);
 	let shared = null;  // {text, url} on the card
+	let tell = null;  // the game's ear: a word to it
+	let whenBuilt = null;  // the loading page's, for when the game has drawn
+
+	// A dare is read once and then taken out of the address, keeping the rest, so
+	// that a reload lands on the menu and not in that race again.
+	function forget(at) {
+		if (at && /^#beat-/i.test(at.location.hash)) {
+			at.history.replaceState(at.history.state, '', at.location.pathname + at.location.search);
+		}
+	}
 
 	// The landing page around the game, or null: never a page from somewhere else.
 	function landing() {
@@ -374,13 +386,28 @@ window.roofhopPage = (function () {
 	});
 
 	return {
-		fragment: () => window.location.hash,
+		fragment: function () {
+			const hash = window.location.hash;
+			[window, landing()].forEach(forget);
+			return hash;
+		},
+		// The loading page is still up, so the game holds still and says nothing.
+		covered: () => !!byId('status'),
+		// The loading page has lifted: the game, which has been waiting, sets off.
+		reveal: () => { if (tell) { tell('begin'); } },
+		built: (callback) => { whenBuilt = callback; },
 		// Where a friend should go: the page in the address bar.
 		address: function () {
 			const at = (landing() || window).location;
 			return /^https?:$/.test(at.protocol) ? at.origin + at.pathname : '';
 		},
-		post: (json) => post(JSON.parse(json)),
+		post: function (json) {
+			const data = JSON.parse(json);
+			if (data.ev === 'ready' && whenBuilt) {
+				setTimeout(whenBuilt, 0);  // not from inside the game's own call
+			}
+			post(data);
+		},
 		offer: function (text, url) {
 			shared = { text: text, url: url };
 			byId('dareLine').textContent = text;
@@ -391,6 +418,7 @@ window.roofhopPage = (function () {
 			byId('dareCopy').focus();
 		},
 		listen: function (callback) {
+			tell = callback;
 			window.addEventListener('message', function (event) {
 				const from = landing();
 				const data = event.data;
@@ -405,7 +433,7 @@ window.roofhopPage = (function () {
 				}
 			});
 		},
-		// The player tapped start: inside the landing page a phone then fills the screen.
+		// The player's first press: inside the landing page a phone then fills the screen.
 		begin: () => post({ ev: 'begin' }),
 	};
 }());
@@ -426,34 +454,66 @@ window.addEventListener('hashchange', function () {
 // Pinching and long presses belong to the game, not to the browser.
 ['gesturestart', 'contextmenu'].forEach((type) => document.addEventListener(type, (event) => event.preventDefault()));
 </script>
-<script src="index.js"></script>
+<script src="index.js?v=eee43e1"></script>
 <script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":10428612,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":10449764,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 
 (function () {
 	const byId = (id) => document.getElementById(id);
 	const status = byId('status');
 	const road = byId('road');
+	// The commit, written here by tools/export_web.sh.
+	const BUILD = 'eee43e1';
+	// Longest wait for the game to say it has drawn before the page lifts anyway.
+	const PATIENCE = 20000;
+	// How much of the road the download is; building the game is the rest.
+	const DOWNLOAD = 0.7;
+	// How long the lifted page still takes presses, ms.
+	const SHIELD = 350;
+	let building = false;  // everything is down and the game is putting itself together
+	let lifted = false;  // the menu is showing
+	let failed = false;
+
+	if (/^[0-9a-f]+\+?$/.test(BUILD)) {
+		byId('build').textContent = 'BUILD ' + BUILD;
+		// Browsers and the host keep files for a while, so ask for this build's by name.
+		const plain = window.fetch;
+		window.fetch = function (what, options) {
+			if (typeof what === 'string' && /\.(pck|wasm)$/.test(what)) {
+				what += '?v=' + BUILD;
+			}
+			return plain.call(window, what, options);
+		};
+	}
+
+	// seconds: how long the road takes to get there, which it does even while the
+	// engine holds the page up.
+	function pave(share, seconds) {
+		const move = seconds ? 'transform ' + seconds + 's cubic-bezier(.15, .6, .4, 1)' : 'none';
+		byId('paved').style.transition = move;
+		byId('rider').style.transition = move;
+		byId('paved').style.transform = 'scaleX(' + share + ')';
+		byId('rider').style.transform = 'translateX(' + share * 100 + '%)';
+	}
 
 	function show(share) {
-		if (!status.isConnected) {
-			return;  // the engine reports once more after the game has started
+		if (!status.isConnected || building) {
+			return;  // the engine reports again while it starts
 		}
-		const percent = Math.round(Math.min(1, share) * 100);
-		byId('paved').style.width = percent + '%';
-		byId('car').style.left = percent + '%';
-		byId('line').textContent = 'LOADING ' + percent + '%';
+		const part = Math.min(1, share) * DOWNLOAD;
+		pave(part);
+		byId('line').textContent = 'LOADING ' + Math.round(part * 100) + '%';
 	}
 
 	function fail(err) {
+		failed = true;
 		console.error(err);
 		const notice = byId('notice');
 		notice.textContent = 'Could not start the game.\n' + (err && err.message ? err.message : String(err));
 		notice.style.display = 'block';
 		road.style.display = 'none';
 		byId('line').style.display = 'none';
-		byId('start').style.display = 'none';
 	}
 
 	const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
@@ -471,32 +531,52 @@ const GODOT_THREADS_ENABLED = false;
 	const exe = GODOT_CONFIG.executable;
 	const pack = GODOT_CONFIG.mainPack || exe + '.pck';
 
-	function start() {
-		status.removeEventListener('click', start);
-		byId('start').textContent = 'STARTING';
+	// While the page is up, keys stop here: the game behind must not get them.
+	function hold(event) {
+		event.stopPropagation();
+	}
+	window.addEventListener('keydown', hold, true);
+
+	// The player's first press of any kind, whenever it comes. Sound wakes on it
+	// (window.roofhopClip), as no browser allows any before.
+	const PRESSES = ['pointerup', 'touchend', 'keydown'];
+	function pressed() {
+		if (!lifted) {
+			return;
+		}
+		PRESSES.forEach((type) => document.removeEventListener(type, pressed, true));
 		window.roofhopPage.begin();
-		// Inside the tap, so the browser lets the game play sound.
+	}
+	PRESSES.forEach((type) => document.addEventListener(type, pressed, true));
+
+	// The game has drawn its menu behind this page: show it.
+	function reveal() {
+		if (lifted || failed || !status.isConnected) {
+			return;
+		}
+		lifted = true;
+		window.removeEventListener('keydown', hold, true);
+		pave(1);
+		status.classList.add('lifted');
+		setTimeout(() => status.remove(), SHIELD);
+		window.roofhopPage.reveal();
+		byId('canvas').focus();
+	}
+
+	function boot() {
+		window.roofhopPage.built(reveal);
 		engine.start({ args: ['--main-pack', pack].concat(GODOT_CONFIG.args || []) }).then(function () {
-			status.remove();
-			byId('canvas').focus();
+			setTimeout(reveal, PATIENCE);
 		}, fail);
 	}
 
 	Promise.all([engine.init(exe), engine.preloadFile(pack, pack)]).then(function () {
 		show(1);
-		status.classList.add('ready');
-		// Test runs add #autostart to the address, as nobody is there to tap.
-		if (window.location.hash === '#autostart') {
-			start();
-			return;
-		}
-		status.addEventListener('click', start);
-		window.addEventListener('keydown', function key() {
-			window.removeEventListener('keydown', key);
-			if (status.isConnected && byId('start').textContent !== 'STARTING') {
-				start();
-			}
-		});
+		building = true;
+		byId('line').textContent = 'BUILDING THE TRAFFIC JAM';
+		pave(0.97, 6);
+		// A moment first, so that is under way before the engine takes over.
+		setTimeout(boot, 60);
 	}, fail);
 }());
 </script>
