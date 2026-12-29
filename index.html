@@ -471,6 +471,49 @@ window.addEventListener('hashchange', function () {
 }());
 // Pinching and long presses belong to the game, not to the browser.
 ['gesturestart', 'contextmenu'].forEach((type) => document.addEventListener(type, (event) => event.preventDefault()));
+// Godot listens to every pointermove on the window as the mouse's, and a finger sends those
+// too, next to its touch events: a swipe was a mouse steering (D286).
+['pointermove', 'pointerrawupdate'].forEach((type) => document.addEventListener(type, (event) => {
+	if (event.pointerType === 'touch') {
+		event.stopPropagation();
+	}
+}, true));
+// The pointer, held while the mouse drives (game/mouse_grab.gd). offer: a press on the game
+// takes it, asked for within the press itself, which every browser accepts.
+window.roofhopMouse = {
+	offer: false,
+	locked: false,
+	wanted: false,
+	lock: function () {
+		const canvas = document.getElementById('canvas');
+		this.wanted = true;
+		if (!canvas.requestPointerLock || document.pointerLockElement) {
+			return;
+		}
+		const asked = canvas.requestPointerLock();
+		if (asked && asked.catch) {
+			asked.catch(function () {});  // no press lately, or Esc a moment ago
+		}
+	},
+	release: function () {
+		this.wanted = false;
+		if (document.pointerLockElement) {
+			document.exitPointerLock();
+		}
+	},
+};
+document.addEventListener('pointerlockchange', function () {
+	const mouse = window.roofhopMouse;
+	mouse.locked = !!document.pointerLockElement;
+	if (mouse.locked && !mouse.wanted) {
+		mouse.release();  // granted too late
+	}
+});
+document.addEventListener('mousedown', function (event) {
+	if (window.roofhopMouse.offer && event.target === document.getElementById('canvas')) {
+		window.roofhopMouse.lock();
+	}
+}, true);
 // The Low tier's 30 fps (D261), 0 for no cap. Godot's own cap compares the clock when a
 // frame's callback starts with a fixed 1/30 s grid, so a late callback drops or adds a
 // frame. This goes by the frame's own time, which keeps the screen's beat.
@@ -490,9 +533,9 @@ window.roofhopFps = 0;
 	});
 }());
 </script>
-<script src="index.js?v=b041da4"></script>
+<script src="index.js?v=c73d8a6"></script>
 <script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":10736700,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":10743380,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 
 (function () {
@@ -500,7 +543,7 @@ const GODOT_THREADS_ENABLED = false;
 	const status = byId('status');
 	const road = byId('road');
 	// The commit, written here by tools/export_web.sh.
-	const BUILD = 'b041da4';
+	const BUILD = 'c73d8a6';
 	// Longest wait for the game to say it has drawn before the page lifts anyway.
 	const PATIENCE = 20000;
 	// How much of the road the download is; building the game is the rest.
