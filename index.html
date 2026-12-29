@@ -3,60 +3,82 @@
 <head><meta name="robots" content="noindex">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
-<meta name="theme-color" content="#f4ead5">
+<meta name="theme-color" content="#101722">
 <title>Roofhop</title>
 <style>
+:root {
+	--ink: #101722;
+	--panel: #1b2532;
+	--paper: #f4efe4;
+	--quiet: #b4bec9;
+	--rule: #627083;
+	--signal: #f3bd48;
+	font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
 html, body, #canvas { margin: 0; padding: 0; border: 0; }
-/* No pull to refresh, rubber banding, text selection or long-press menu over the game. */
-html { background: #f4ead5; overflow: hidden; overscroll-behavior: none; }
-body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
-	-webkit-tap-highlight-color: transparent; }
-body { background: #f4ead5; color: #1c2947; overflow: hidden; touch-action: none;
-	font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+/* Keep browser gestures away from steering and other game input. */
+html { background: var(--ink); overflow: hidden; overscroll-behavior: none; }
+body { background: var(--ink); color: var(--paper); overflow: hidden; touch-action: none;
+	overscroll-behavior: none; -webkit-user-select: none; user-select: none;
+	-webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 #canvas { display: block; }
 #canvas:focus { outline: none; }
-#status { position: fixed; inset: 0; background: #f4ead5; display: flex; flex-direction: column;
-	justify-content: center; align-items: center; gap: 3vh; user-select: none; -webkit-user-select: none; }
-#logo { width: min(92vw, 620px); max-height: 56vh; object-fit: contain; }
-/* The progress bar is a road that fills up behind a little car. Both move by transform, which
-   the browser keeps animating while the engine is busy building the game. */
-#road { position: relative; width: min(78vw, 460px); height: 28px; background: #e2d8c2;
-	border: 4px solid #1c2947; }
-#paved { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: #1c2947; overflow: hidden;
+
+#status { position: fixed; inset: 0; display: grid; place-items: center; background: var(--ink);
+	padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+		max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+.loader { display: grid; justify-items: center; width: min(100%, 640px, 164vh); }
+#logo { display: block; width: 100%; aspect-ratio: 3.7; object-fit: cover; }
+/* Compositor animation keeps the progress moving while the engine builds the scene. */
+#road { position: relative; width: 62%; height: 4px; background: var(--rule); }
+#paved { position: absolute; inset: 0; background: var(--signal);
 	transform-origin: left; transform: scaleX(0); }
-#paved::after { content: ''; position: absolute; left: 6px; top: 50%; margin-top: -2px; height: 4px;
-	width: 100%; background: repeating-linear-gradient(90deg, #f4ead5 0 16px, transparent 16px 32px); }
-#rider { position: absolute; left: 0; right: 0; bottom: 24px; transform: translateX(0); }
-#car { display: block; width: 46px; margin-left: -40px; }
-#road.waiting #car { animation: hop 0.7s cubic-bezier(.3, .6, .6, 1) infinite alternate; }
-@keyframes hop { to { transform: translateY(-14px) rotate(-6deg); } }
-#line { font-size: 15px; font-weight: 700; letter-spacing: 0.12em; min-height: 1.4em; }
-/* The menu is up: seen at once, but a stray press from the wait still lands here for a moment. */
+#line { width: 62%; min-height: 1.5em; margin: 12px 0 0; color: var(--quiet);
+	font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* The live menu is visible immediately. The transparent shield catches only stray presses. */
 #status.lifted { opacity: 0; }
-#notice { display: none; max-width: 80vw; text-align: center; background: #ef6450; border: 4px solid #1c2947;
-	padding: 14px 18px; font-weight: 700; white-space: pre-line; }
-/* Which build this is, to say which one was seen. */
-#build { position: absolute; right: 8px; bottom: max(6px, env(safe-area-inset-bottom)); margin: 0;
-	font-size: 11px; font-weight: 700; letter-spacing: 0.08em; opacity: 0.6; }
-/* The saved video (P2-27): a badge while it records, then a card to share or keep it. */
-.clip { position: fixed; z-index: 10; font-weight: 700; user-select: none; -webkit-user-select: none; }
-.clip button, .clip a { font: 800 17px system-ui, -apple-system, 'Segoe UI', sans-serif; color: #1c2947;
-	background: #f4ead5; border: 3px solid #1c2947; padding: 0 18px; min-height: 46px; display: inline-flex;
-	align-items: center; justify-content: center; text-decoration: none; cursor: pointer; touch-action: manipulation; }
-#clipBadge { top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex;
-	gap: 10px; align-items: center; white-space: nowrap; background: #f7c03b; border: 3px solid #1c2947; padding: 4px 4px 4px 12px; }
-#clipBadge button { min-height: 36px; font-size: 14px; }
-#clipCard, #dareCard { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
-	padding: 14px; box-sizing: border-box; background: rgba(28, 41, 71, 0.94); color: #f4ead5; }
-#clipCard video { max-width: 100%; min-height: 0; flex: 0 1 auto; border: 4px solid #f4ead5; background: #000; }
-#clipCard p, #dareCard p { margin: 0; text-align: center; max-width: 30em; }
-#clipCard div, #dareCard div { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
-#clipCard .main, #dareCard .main { background: #f7c03b; }
+#notice { display: none; width: min(100%, 360px); box-sizing: border-box;
+	margin: 8px 0 0; padding: 12px 14px; border-inline-start: 3px solid var(--signal);
+	background: var(--panel); color: var(--paper); font-size: 15px; line-height: 1.5;
+	white-space: pre-line; overflow-wrap: anywhere; }
+#build { position: absolute; right: max(14px, env(safe-area-inset-right));
+	bottom: max(10px, env(safe-area-inset-bottom)); margin: 0; color: var(--quiet);
+	font: 12px ui-monospace, Menlo, monospace; }
+@media (prefers-reduced-motion: reduce) { #paved { transition: none !important; } }
+
+.clip { position: fixed; z-index: 10; color: var(--paper); }
+.clip button, .clip a {
+	display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
+	padding: 0 14px; border: 1px solid var(--rule); border-radius: 2px;
+	background: var(--panel); color: var(--paper); font: 650 15px system-ui, sans-serif;
+	text-decoration: none; cursor: pointer; touch-action: manipulation;
+}
+.clip button:hover, .clip a:hover { background: #293746; }
+.clip button:focus-visible, .clip a:focus-visible, #dareUrl:focus-visible {
+	outline: 2px solid var(--signal); outline-offset: 3px;
+}
+#clipBadge { top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+	display: flex; gap: 14px; align-items: center; white-space: nowrap; background: var(--ink);
+	border: 1px solid var(--rule); border-inline-start: 3px solid var(--signal);
+	padding: 4px 4px 4px 12px; font-size: 14px; font-weight: 650; }
+#clipCard, #dareCard { inset: 0; display: flex; flex-direction: column; align-items: center;
+	justify-content: center; gap: 12px; overflow: auto;
+	padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+		max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+	background: rgba(16, 23, 34, 0.96); }
+#clipCard video { max-width: 100%; min-height: 0; flex: 0 1 auto;
+	border: 1px solid var(--rule); background: var(--ink); }
+#clipCard p, #dareCard p { margin: 0; text-align: center; max-width: 33em; line-height: 1.5; }
+#dareNote { color: var(--quiet); font-size: 14px; }
+#dareNote:empty { display: none; }
+#clipCard div, #dareCard div { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.clip .main { background: var(--signal); border-color: var(--signal); color: var(--ink); }
+.clip .main:hover { background: #f8d078; border-color: #f8d078; }
 .clip[hidden], .clip [hidden] { display: none !important; }
-/* A dare to send: the line, its link, and buttons that are real so the browser allows them. */
-#dareCard input { width: min(100%, 34em); box-sizing: border-box; min-height: 46px; padding: 0 10px; border: 3px solid #1c2947;
-	background: #fff; color: #1c2947; font: 500 16px system-ui, -apple-system, 'Segoe UI', sans-serif;
-	-webkit-user-select: text; user-select: text; touch-action: manipulation; }
+#dareUrl { width: min(100%, 34em); box-sizing: border-box; min-height: 44px; padding: 0 10px;
+	border: 1px solid var(--rule); border-radius: 2px; background: var(--panel); color: var(--paper);
+	font: 500 16px system-ui, sans-serif; -webkit-user-select: text;
+	user-select: text; touch-action: manipulation; }
 </style>
 <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
@@ -66,26 +88,22 @@ body { background: #f4ead5; color: #1c2947; overflow: hidden; touch-action: none
 <canvas id="canvas">Your browser does not support the canvas tag.</canvas>
 <noscript>This game needs JavaScript.</noscript>
 <div id="status">
-	<img id="logo" src="index.png" alt="Roofhop">
-	<div id="road" class="waiting">
-		<div id="paved"></div>
-		<div id="rider"><svg id="car" viewBox="-112 -58 224 118" aria-hidden="true">
-			<path d="M-104 30 L-108-10 L-60-18 L-28-52 L38-52 L66-16 L108-6 L108 30 Z" fill="#ef6450" stroke="#1c2947" stroke-width="10"/>
-			<circle cx="-62" cy="32" r="27" fill="#1c2947"/><circle cx="64" cy="32" r="27" fill="#1c2947"/>
-		</svg></div>
+	<div class="loader">
+		<img id="logo" src="index.png" alt="Roofhop">
+		<div id="road" aria-hidden="true"><div id="paved"></div></div>
+		<p id="line">Loading</p>
+		<p id="notice" role="alert"></p>
 	</div>
-	<div id="line">LOADING</div>
-	<div id="notice"></div>
 	<p id="build"></p>
 </div>
-<div id="clipBadge" class="clip" hidden>SAVING VIDEO<button id="clipCancel" type="button">CANCEL</button></div>
+<div id="clipBadge" class="clip" hidden>Exporting video<button id="clipCancel" type="button">Cancel</button></div>
 <div id="clipCard" class="clip" role="dialog" aria-label="Your video" hidden>
 	<video id="clipView" controls loop playsinline autoplay muted></video>
 	<p id="clipLine"></p>
 	<div>
-		<button id="clipShare" class="main" type="button">SHARE</button>
-		<a id="clipSave" download>SAVE FILE</a>
-		<button id="clipClose" type="button">DONE</button>
+		<button id="clipShare" class="main" type="button">Share</button>
+		<a id="clipSave" download>Save video</a>
+		<button id="clipClose" type="button">Done</button>
 	</div>
 </div>
 <script>
@@ -318,9 +336,9 @@ window.roofhopClip = (function () {
 	<input id="dareUrl" type="text" readonly aria-label="Dare link">
 	<p id="dareNote" role="status"></p>
 	<div>
-		<button id="dareCopy" class="main" type="button">COPY</button>
-		<button id="dareShare" type="button">SHARE</button>
-		<button id="dareClose" type="button">DONE</button>
+		<button id="dareCopy" class="main" type="button">Copy link</button>
+		<button id="dareShare" type="button">Share</button>
+		<button id="dareClose" type="button">Done</button>
 	</div>
 </div>
 <script>
@@ -380,7 +398,7 @@ window.roofhopPage = (function () {
 	byId('dareShare').addEventListener('click', function () {
 		navigator.share(shared).catch(function (err) {
 			if (err.name !== 'AbortError') {
-				byId('dareNote').textContent = 'Sharing did not work. Use COPY instead.';
+				byId('dareNote').textContent = 'Sharing did not work. Use Copy link instead.';
 			}
 		});
 	});
@@ -472,9 +490,9 @@ window.roofhopFps = 0;
 	});
 }());
 </script>
-<script src="index.js?v=a782dab"></script>
+<script src="index.js?v=9c9f41f"></script>
 <script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":10807516,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":10734300,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 
 (function () {
@@ -482,7 +500,7 @@ const GODOT_THREADS_ENABLED = false;
 	const status = byId('status');
 	const road = byId('road');
 	// The commit, written here by tools/export_web.sh.
-	const BUILD = 'a782dab';
+	const BUILD = '9c9f41f';
 	// Longest wait for the game to say it has drawn before the page lifts anyway.
 	const PATIENCE = 20000;
 	// How much of the road the download is; building the game is the rest.
@@ -494,7 +512,7 @@ const GODOT_THREADS_ENABLED = false;
 	let failed = false;
 
 	if (/^[0-9a-f]+\+?$/.test(BUILD)) {
-		byId('build').textContent = 'BUILD ' + BUILD;
+		byId('build').textContent = 'Build ' + BUILD;
 		// Browsers and the host keep files for a while, so ask for this build's by name.
 		const plain = window.fetch;
 		window.fetch = function (what, options) {
@@ -510,9 +528,7 @@ const GODOT_THREADS_ENABLED = false;
 	function pave(share, seconds) {
 		const move = seconds ? 'transform ' + seconds + 's cubic-bezier(.15, .6, .4, 1)' : 'none';
 		byId('paved').style.transition = move;
-		byId('rider').style.transition = move;
 		byId('paved').style.transform = 'scaleX(' + share + ')';
-		byId('rider').style.transform = 'translateX(' + share * 100 + '%)';
 	}
 
 	function show(share) {
@@ -521,7 +537,7 @@ const GODOT_THREADS_ENABLED = false;
 		}
 		const part = Math.min(1, share) * DOWNLOAD;
 		pave(part);
-		byId('line').textContent = 'LOADING ' + Math.round(part * 100) + '%';
+		byId('line').textContent = 'Loading ' + Math.round(part * 100) + '%';
 	}
 
 	function fail(err) {
@@ -591,7 +607,7 @@ const GODOT_THREADS_ENABLED = false;
 	Promise.all([engine.init(exe), engine.preloadFile(pack, pack)]).then(function () {
 		show(1);
 		building = true;
-		byId('line').textContent = 'BUILDING THE TRAFFIC JAM';
+		byId('line').textContent = 'Preparing the race menu';
 		pave(0.97, 6);
 		// A moment first, so that is under way before the engine takes over.
 		setTimeout(boot, 60);
