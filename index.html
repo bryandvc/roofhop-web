@@ -28,12 +28,12 @@ body { background: var(--ink); color: var(--paper); overflow: hidden; touch-acti
 	padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
 		max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
 .loader { display: grid; justify-items: center; width: min(100%, 640px, 164vh); }
-#logo { display: block; width: 100%; aspect-ratio: 3.7; object-fit: cover; }
+#logo { display: block; width: 100%; aspect-ratio: 5; object-fit: cover; }
 /* Compositor animation keeps the progress moving while the engine builds the scene. */
-#road { position: relative; width: 62%; height: 4px; background: var(--rule); }
+#road { position: relative; width: 78%; height: 4px; background: var(--rule); }
 #paved { position: absolute; inset: 0; background: var(--signal);
 	transform-origin: left; transform: scaleX(0); }
-#line { width: 62%; min-height: 1.5em; margin: 12px 0 0; color: var(--quiet);
+#line { width: 78%; min-height: 1.5em; margin: 12px 0 0; color: var(--quiet);
 	font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 /* The live menu is visible immediately. The transparent shield catches only stray presses.
    Over the opening film it takes none: a press there brings the menu from the first frame. */
@@ -47,27 +47,29 @@ body { background: var(--ink); color: var(--paper); overflow: hidden; touch-acti
 	font: 12px ui-monospace, Menlo, monospace; }
 @media (prefers-reduced-motion: reduce) { #paved { transition: none !important; } }
 
-/* The opening film's loading screen (O-09): its first frame, which the game draws the same
-   way (full height, sides cut), a bar of little cars and "tap for sound". */
+/* The opening film's first frame matches the game (full height, sides cut).
+   The lockup sits over the near roof above the car progress and sound controls. */
 #cars, #tapSound { display: none; }
 #status.film { place-items: end center;
-	background: var(--ink) url("index.film-wide.webp?v=7ee71f1") center / auto 100% no-repeat; }
+	background: var(--ink) url("index.film-wide.webp?v=e86e719") center / auto 100% no-repeat; }
 @media (orientation: portrait) {
-	#status.film { background-image: url("index.film-upright.webp?v=7ee71f1"); }
+	#status.film { background-image: url("index.film-upright.webp?v=e86e719"); }
 }
 #status.film .loader { gap: 8px; margin-bottom: 18px; }
-#status.film #logo, #status.film #road { display: none; }
+#status.film #logo { width: min(100%, 200px, 54vh); aspect-ratio: 7; }
+#status.film #road { display: none; }
 #status.film #build { background: var(--ink); padding: 2px 6px; }
 #status.film #line { position: absolute; width: 1px; height: 1px; overflow: hidden;
 	clip-path: inset(50%); margin: 0; }
-#status.film #cars { display: flex; gap: 6px; padding: 7px 12px; border-radius: 4px;
-	background: var(--ink); }
-#cars i { position: relative; width: 26px; height: 14px; }
+#status.film #cars { display: flex; gap: clamp(3px, 1vw, 6px); padding: 7px 12px;
+	width: min(100%, 338px); box-sizing: border-box; border-radius: 4px; background: var(--ink); }
+#cars i { position: relative; flex: 1; height: 14px; }
 #cars i::before { content: ""; position: absolute; inset: 0; background: var(--quiet);
 	clip-path: polygon(0 45%, 18% 40%, 30% 0, 66% 0, 80% 40%, 100% 52%, 100% 80%, 86% 80%,
 		82% 62%, 68% 62%, 64% 80%, 36% 80%, 32% 62%, 18% 62%, 14% 80%, 0 80%); }
-#cars i::after { content: ""; position: absolute; left: 4px; bottom: 0; width: 5px;
-	height: 5px; border-radius: 50%; background: var(--quiet); box-shadow: 13px 0 var(--quiet); }
+#cars i::after { content: ""; position: absolute; inset: auto 0 0; height: 5px;
+	background: radial-gradient(circle closest-side, var(--quiet) 94%, transparent) 19% 0 / 5px 5px no-repeat,
+		radial-gradient(circle closest-side, var(--quiet) 94%, transparent) 81% 0 / 5px 5px no-repeat; }
 /* A headlight and its beam. Opacity alone, so that it moves while the engine holds the page. */
 #cars b { position: absolute; right: -6px; top: 6px; width: 8px; height: 6px; opacity: 0;
 	transition: opacity .2s linear; will-change: opacity; background: var(--signal);
@@ -628,9 +630,9 @@ window.roofhopFps = 0;
 	});
 }());
 </script>
-<script src="index.js?v=7ee71f1"></script>
+<script src="index.js?v=e86e719"></script>
 <script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":14428728,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":13924188,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 
 (function () {
@@ -645,7 +647,7 @@ const GODOT_THREADS_ENABLED = false;
 				.appendChild(document.createElement('b')));
 	}
 	// The commit, written here by tools/export_web.sh.
-	const BUILD = '7ee71f1';
+	const BUILD = 'e86e719';
 	// Longest wait for the game to say it has drawn before the page lifts anyway.
 	const PATIENCE = 20000;
 	// How much of the road the download is; building the game is the rest.
