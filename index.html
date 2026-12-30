@@ -35,7 +35,8 @@ body { background: var(--ink); color: var(--paper); overflow: hidden; touch-acti
 	transform-origin: left; transform: scaleX(0); }
 #line { width: 62%; min-height: 1.5em; margin: 12px 0 0; color: var(--quiet);
 	font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
-/* The live menu is visible immediately. The transparent shield catches only stray presses. */
+/* The live menu is visible immediately. The transparent shield catches only stray presses.
+   Over the opening film it takes none: a press there brings the menu from the first frame. */
 #status.lifted { opacity: 0; }
 #notice { display: none; width: min(100%, 360px); box-sizing: border-box;
 	margin: 8px 0 0; padding: 12px 14px; border-inline-start: 3px solid var(--signal);
@@ -50,9 +51,9 @@ body { background: var(--ink); color: var(--paper); overflow: hidden; touch-acti
    way (full height, sides cut), a bar of little cars and "tap for sound". */
 #cars, #tapSound { display: none; }
 #status.film { place-items: end center;
-	background: var(--ink) url("index.film-wide.webp?v=445b2c3") center / auto 100% no-repeat; }
+	background: var(--ink) url("index.film-wide.webp?v=c3f16c4") center / auto 100% no-repeat; }
 @media (orientation: portrait) {
-	#status.film { background-image: url("index.film-upright.webp?v=445b2c3"); }
+	#status.film { background-image: url("index.film-upright.webp?v=c3f16c4"); }
 }
 #status.film .loader { gap: 8px; margin-bottom: 18px; }
 #status.film #logo, #status.film #road { display: none; }
@@ -533,6 +534,7 @@ window.roofhopPage = (function () {
 		covered: () => !!byId('status'),
 		// The loading page has lifted: the game, which has been waiting, sets off.
 		reveal: () => { if (tell) { tell('begin'); } },
+		filming: () => filming,
 		built: (callback) => { whenBuilt = callback; },
 		// Where a friend should go: the page in the address bar.
 		address: function () {
@@ -662,9 +664,9 @@ window.roofhopFps = 0;
 	});
 }());
 </script>
-<script src="index.js?v=445b2c3"></script>
+<script src="index.js?v=c3f16c4"></script>
 <script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":14399132,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":14401452,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 
 (function () {
@@ -679,7 +681,7 @@ const GODOT_THREADS_ENABLED = false;
 				.appendChild(document.createElement('b')));
 	}
 	// The commit, written here by tools/export_web.sh.
-	const BUILD = '445b2c3';
+	const BUILD = 'c3f16c4';
 	// Longest wait for the game to say it has drawn before the page lifts anyway.
 	const PATIENCE = 20000;
 	// How much of the road the download is; building the game is the rest.
@@ -802,7 +804,10 @@ const GODOT_THREADS_ENABLED = false;
 		pave(1);
 		status.classList.add('lifted');
 		setTimeout(() => status.remove(), SHIELD);
-		window.roofhopPage.reveal();
+		window.roofhopPage.reveal();  // the game says in this call whether the film is on
+		if (window.roofhopPage.filming()) {
+			status.style.pointerEvents = 'none';  // the film takes the press and picks nothing
+		}
 		byId('canvas').focus();
 	}
 
