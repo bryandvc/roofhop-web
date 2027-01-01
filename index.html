@@ -51,9 +51,9 @@ body { background: var(--ink); color: var(--paper); overflow: hidden; touch-acti
    The lockup sits over the near roof above the car progress and sound controls. */
 #cars, #tapSound { display: none; }
 #status.film { place-items: end center;
-	background: var(--ink) url("index.film-wide.webp?v=5c3e172") center / auto 100% no-repeat; }
+	background: var(--ink) url("index.film-wide.webp?v=12d29df+") center / auto 100% no-repeat; }
 @media (orientation: portrait) {
-	#status.film { background-image: url("index.film-upright.webp?v=5c3e172"); }
+	#status.film { background-image: url("index.film-upright.webp?v=12d29df+"); }
 }
 #status.film .loader { gap: 8px; margin-bottom: 18px; }
 #status.film #logo { width: min(100%, 200px, 54vh); aspect-ratio: 7; }
@@ -630,9 +630,9 @@ window.roofhopFps = 0;
 	});
 }());
 </script>
-<script src="index.js?v=5c3e172"></script>
+<script src="index.js?v=12d29df+"></script>
 <script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":13924220,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":13931036,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 
 (function () {
@@ -647,7 +647,7 @@ const GODOT_THREADS_ENABLED = false;
 				.appendChild(document.createElement('b')));
 	}
 	// The commit, written here by tools/export_web.sh.
-	const BUILD = '5c3e172';
+	const BUILD = '12d29df+';
 	// Longest wait for the game to say it has drawn before the page lifts anyway.
 	const PATIENCE = 20000;
 	// How much of the road the download is; building the game is the rest.
